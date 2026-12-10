@@ -1,1 +1,688 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>专注时钟 · 番茄钟与待办</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
 
+  :root {
+    --text: #e9eefb;
+    --muted: #8b96b5;
+    --card: rgba(255, 255, 255, .055);
+    --stroke: rgba(255, 255, 255, .12);
+    --accent: #6ee7b7;
+    --accent2: #7c9cff;
+  }
+
+  body {
+    min-height: 100vh;
+    padding: 32px 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 22px;
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background:
+      radial-gradient(900px 620px at 8% -10%, rgba(124, 156, 255, .28), transparent 62%),
+      radial-gradient(820px 620px at 108% 112%, rgba(110, 231, 183, .20), transparent 62%),
+      #0b1020;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1 {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .app {
+    width: 100%;
+    max-width: 940px;
+    display: grid;
+    grid-template-columns: minmax(280px, .95fr) minmax(300px, 1.05fr);
+    gap: 22px;
+    align-items: stretch;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--stroke);
+    border-radius: 22px;
+    padding: 26px 24px;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 24px 60px -30px rgba(0, 0, 0, .9);
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ---------- 番茄钟 ---------- */
+  .modes {
+    display: flex;
+    gap: 6px;
+    padding: 5px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, .05);
+    border: 1px solid rgba(255, 255, 255, .07);
+  }
+
+  .mode {
+    flex: 1;
+    padding: 9px 6px;
+    font: inherit;
+    font-size: 13px;
+    color: var(--muted);
+    background: transparent;
+    border: 0;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: .22s ease;
+    white-space: nowrap;
+  }
+
+  .mode:hover { color: var(--text); }
+
+  .mode.active {
+    color: #06231a;
+    font-weight: 700;
+    background: linear-gradient(135deg, var(--accent), #9ff5d0);
+    box-shadow: 0 8px 22px -10px var(--accent);
+  }
+
+  .ring-wrap {
+    position: relative;
+    width: min(252px, 68vw);
+    aspect-ratio: 1;
+    margin: 20px auto 14px;
+  }
+
+  .ring-wrap svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    transform: rotate(-90deg);
+  }
+
+  .ring-bg,
+  .ring-fg {
+    fill: none;
+    stroke-width: 10;
+    stroke-linecap: round;
+  }
+
+  .ring-bg { stroke: rgba(255, 255, 255, .08); }
+
+  .ring-fg {
+    stroke: url(#grad);
+    transition: stroke-dashoffset .25s linear;
+    filter: drop-shadow(0 0 10px rgba(110, 231, 183, .45));
+  }
+
+  .ring-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .time {
+    font-size: clamp(38px, 9vw, 52px);
+    font-weight: 700;
+    letter-spacing: .02em;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+
+  .state {
+    font-size: 13px;
+    color: var(--muted);
+    max-width: 78%;
+    text-align: center;
+    min-height: 18px;
+  }
+
+  .controls {
+    display: flex;
+    gap: 10px;
+    margin-top: auto;
+  }
+
+  .btn {
+    flex: 1;
+    padding: 13px 16px;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+    background: rgba(255, 255, 255, .07);
+    border: 1px solid var(--stroke);
+    border-radius: 14px;
+    cursor: pointer;
+    transition: .2s ease;
+  }
+
+  .btn:hover { background: rgba(255, 255, 255, .13); transform: translateY(-1px); }
+  .btn:active { transform: translateY(0) scale(.99); }
+
+  .btn.primary {
+    color: #06231a;
+    border-color: transparent;
+    background: linear-gradient(135deg, var(--accent), #9ff5d0);
+    box-shadow: 0 14px 30px -16px var(--accent);
+  }
+
+  .hint {
+    margin-top: 16px;
+    font-size: 12.5px;
+    color: var(--muted);
+    text-align: center;
+  }
+
+  .hint b { color: var(--accent); }
+
+  /* ---------- 待办 ---------- */
+  .tasks-card h2 {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: .06em;
+    margin-bottom: 16px;
+    color: var(--text);
+  }
+
+  .task-form {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .task-form input {
+    flex: 1;
+    min-width: 0;
+    padding: 12px 14px;
+    font: inherit;
+    font-size: 14px;
+    color: var(--text);
+    background: rgba(0, 0, 0, .22);
+    border: 1px solid var(--stroke);
+    border-radius: 12px;
+    outline: none;
+    transition: .2s ease;
+  }
+
+  .task-form input::placeholder { color: #6b7695; }
+
+  .task-form input:focus {
+    border-color: rgba(124, 156, 255, .7);
+    box-shadow: 0 0 0 3px rgba(124, 156, 255, .16);
+  }
+
+  .task-form button {
+    width: 46px;
+    flex: none;
+    font-size: 20px;
+    line-height: 1;
+    color: var(--text);
+    background: rgba(255, 255, 255, .08);
+    border: 1px solid var(--stroke);
+    border-radius: 12px;
+    cursor: pointer;
+    transition: .2s ease;
+  }
+
+  .task-form button:hover { background: rgba(124, 156, 255, .35); }
+
+  .task-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow-y: auto;
+    max-height: 330px;
+    padding-right: 4px;
+  }
+
+  .task-list::-webkit-scrollbar { width: 6px; }
+  .task-list::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, .16);
+    border-radius: 99px;
+  }
+
+  .task {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 11px 12px;
+    background: rgba(255, 255, 255, .045);
+    border: 1px solid rgba(255, 255, 255, .08);
+    border-radius: 13px;
+    animation: pop .22s ease;
+  }
+
+  @keyframes pop {
+    from { opacity: 0; transform: translateY(-6px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .check {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    border-radius: 7px;
+    border: 1.6px solid rgba(255, 255, 255, .3);
+    background: transparent;
+    cursor: pointer;
+    position: relative;
+    transition: .18s ease;
+  }
+
+  .check:hover { border-color: var(--accent); }
+
+  .task.done .check {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+
+  .task.done .check::after {
+    content: "";
+    position: absolute;
+    left: 6px;
+    top: 2px;
+    width: 5px;
+    height: 10px;
+    border: solid #06231a;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+
+  .task-text {
+    flex: 1;
+    font-size: 14px;
+    line-height: 1.45;
+    word-break: break-word;
+    transition: .2s ease;
+  }
+
+  .task.done .task-text {
+    color: var(--muted);
+    text-decoration: line-through;
+    text-decoration-color: rgba(139, 150, 181, .7);
+  }
+
+  .del {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    font-size: 16px;
+    line-height: 1;
+    color: var(--muted);
+    background: transparent;
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
+    opacity: 0;
+    transition: .18s ease;
+  }
+
+  .task:hover .del { opacity: 1; }
+  .del:hover { color: #ff8f8f; background: rgba(255, 90, 90, .14); }
+
+  .empty {
+    padding: 30px 10px;
+    text-align: center;
+    font-size: 13.5px;
+    color: var(--muted);
+    border: 1px dashed rgba(255, 255, 255, .14);
+    border-radius: 14px;
+  }
+
+  .tasks-footer {
+    margin-top: auto;
+    padding-top: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  .tasks-footer button {
+    font: inherit;
+    font-size: 12.5px;
+    color: var(--muted);
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    padding: 5px 8px;
+    border-radius: 8px;
+    transition: .18s ease;
+  }
+
+  .tasks-footer button:hover { color: var(--text); background: rgba(255, 255, 255, .08); }
+
+  @media (max-width: 820px) {
+    .app { grid-template-columns: 1fr; }
+    .task-list { max-height: 260px; }
+  }
+</style>
+</head>
+<body>
+
+<h1>Focus Clock</h1>
+
+<div class="app">
+
+  <!-- 番茄钟 -->
+  <section class="card">
+    <div class="modes">
+      <button class="mode active" data-mode="focus">专注 25</button>
+      <button class="mode" data-mode="short">短休 5</button>
+      <button class="mode" data-mode="long">长休 15</button>
+    </div>
+
+    <div class="ring-wrap">
+      <svg viewBox="0 0 220 220" aria-hidden="true">
+        <defs>
+          <linearGradient id="grad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#6ee7b7"/>
+            <stop offset="100%" stop-color="#7c9cff"/>
+          </linearGradient>
+        </defs>
+        <circle class="ring-bg" cx="110" cy="110" r="90"/>
+        <circle class="ring-fg" cx="110" cy="110" r="90"/>
+      </svg>
+      <div class="ring-center">
+        <div class="time" id="time">25:00</div>
+        <div class="state" id="state">准备开始</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="btn primary" id="startBtn">开始</button>
+      <button class="btn" id="resetBtn">重置</button>
+    </div>
+
+    <p class="hint">今日已完成 <b id="doneCount">0</b> 个番茄</p>
+  </section>
+
+  <!-- 待办 -->
+  <section class="card tasks-card">
+    <h2>今日任务</h2>
+
+    <form class="task-form" id="taskForm">
+      <input id="taskInput" type="text" maxlength="60" autocomplete="off"
+             placeholder="写下一件要专注完成的事…">
+      <button type="submit" aria-label="添加任务">＋</button>
+    </form>
+
+    <ul class="task-list" id="taskList"></ul>
+    <div class="empty" id="empty">还没有任务,先写下第一件小事吧 ✨</div>
+
+    <div class="tasks-footer">
+      <span id="progressText">0 / 0 已完成</span>
+      <button id="clearDone">清除已完成</button>
+    </div>
+  </section>
+
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ================= 番茄钟 ================= */
+  const RADIUS = 90;
+  const CIRC = 2 * Math.PI * RADIUS;
+
+  const MODES = {
+    focus: { label: '专注', min: 25 },
+    short: { label: '短休', min: 5 },
+    long:  { label: '长休', min: 15 }
+  };
+
+  const timeEl     = document.getElementById('time');
+  const stateEl    = document.getElementById('state');
+  const startBtn   = document.getElementById('startBtn');
+  const resetBtn   = document.getElementById('resetBtn');
+  const doneCountEl= document.getElementById('doneCount');
+  const ringFg     = document.querySelector('.ring-fg');
+  const modeBtns   = Array.from(document.querySelectorAll('.mode'));
+
+  ringFg.style.strokeDasharray = CIRC;
+
+  let mode      = 'focus';
+  let totalMs   = MODES[mode].min * 60000;
+  let remaining = totalMs;
+  let running   = false;
+  let endAt     = 0;
+  let timerId   = null;
+
+  let donePomos = Number(localStorage.getItem('pomo.doneCount') || 0) || 0;
+  doneCountEl.textContent = donePomos;
+
+  function setState(text) { stateEl.textContent = text; }
+
+  function render() {
+    const totalSec = Math.max(0, Math.ceil(remaining / 1000));
+    const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
+    const ss = String(totalSec % 60).padStart(2, '0');
+    timeEl.textContent = mm + ':' + ss;
+
+    const ratio = totalMs > 0 ? remaining / totalMs : 0;
+    ringFg.style.strokeDashoffset = CIRC * (1 - ratio);
+
+    document.title = running
+      ? mm + ':' + ss + ' · ' + MODES[mode].label
+      : '专注时钟 · 番茄钟与待办';
+  }
+
+  function stopTimer() {
+    running = false;
+    if (timerId !== null) { clearInterval(timerId); timerId = null; }
+  }
+
+  function tick() {
+    remaining = Math.max(0, endAt - Date.now());
+    if (remaining <= 0) { finish(); return; }
+    render();
+  }
+
+  function startTimer() {
+    if (running) return;
+    if (remaining <= 0) remaining = totalMs;
+    running = true;
+    endAt = Date.now() + remaining;
+    startBtn.textContent = '暂停';
+    setState(MODES[mode].label + '中…');
+    timerId = setInterval(tick, 200);
+    tick();
+  }
+
+  function pauseTimer() {
+    if (!running) return;
+    remaining = Math.max(0, endAt - Date.now());
+    stopTimer();
+    startBtn.textContent = '继续';
+    setState('已暂停');
+    render();
+  }
+
+  function finish() {
+    stopTimer();
+    remaining = 0;
+    render();
+    beep();
+
+    if (mode === 'focus') {
+      donePomos += 1;
+      localStorage.setItem('pomo.doneCount', String(donePomos));
+      doneCountEl.textContent = donePomos;
+      setState('专注完成!休息一下吧 ☕');
+    } else {
+      setState('休息结束,继续加油 💪');
+    }
+    startBtn.textContent = '再来一轮';
+  }
+
+  function resetTimer() {
+    stopTimer();
+    remaining = totalMs;
+    startBtn.textContent = '开始';
+    setState('准备开始');
+    render();
+  }
+
+  startBtn.addEventListener('click', function () {
+    if (running) pauseTimer();
+    else startTimer();
+  });
+
+  resetBtn.addEventListener('click', resetTimer);
+
+  modeBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      modeBtns.forEach(function (b) { b.classList.toggle('active', b === btn); });
+      mode = btn.dataset.mode;
+      totalMs = MODES[mode].min * 60000;
+      stopTimer();
+      remaining = totalMs;
+      startBtn.textContent = '开始';
+      setState('准备开始');
+      render();
+    });
+  });
+
+  render();
+
+  /* ============ 提示音(Web Audio,无需外部文件) ============ */
+  let audioCtx = null;
+  function beep() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      audioCtx = audioCtx || new Ctx();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+
+      const now = audioCtx.currentTime;
+      const notes = [880, 1046.5, 1318.5];
+      notes.forEach(function (freq, i) {
+        const t = now + i * 0.2;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.linearRampToValueAtTime(0.22, t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + 0.38);
+      });
+    } catch (e) { /* 忽略音频失败 */ }
+  }
+
+  /* ================= 待办清单 ================= */
+  const STORE_KEY = 'pomo.tasks.v1';
+  const form      = document.getElementById('taskForm');
+  const input     = document.getElementById('taskInput');
+  const listEl    = document.getElementById('taskList');
+  const emptyEl   = document.getElementById('empty');
+  const progressEl= document.getElementById('progressText');
+  const clearDone = document.getElementById('clearDone');
+
+  let tasks = [];
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORE_KEY) || '[]');
+    if (Array.isArray(raw)) tasks = raw.filter(function (t) {
+      return t && typeof t.text === 'string';
+    });
+  } catch (e) { tasks = []; }
+
+  function save() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(tasks)); } catch (e) {}
+  }
+
+  function renderTasks() {
+    listEl.textContent = '';
+
+    tasks.forEach(function (task) {
+      const li = document.createElement('li');
+      li.className = 'task' + (task.done ? ' done' : '');
+
+      const check = document.createElement('button');
+      check.type = 'button';
+      check.className = 'check';
+      check.setAttribute('aria-label', task.done ? '标记为未完成' : '标记为已完成');
+      check.addEventListener('click', function () {
+        task.done = !task.done;
+        save();
+        renderTasks();
+      });
+
+      const span = document.createElement('span');
+      span.className = 'task-text';
+      span.textContent = task.text;
+
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'del';
+      del.textContent = '×';
+      del.setAttribute('aria-label', '删除任务');
+      del.addEventListener('click', function () {
+        tasks = tasks.filter(function (t) { return t.id !== task.id; });
+        save();
+        renderTasks();
+      });
+
+      li.appendChild(check);
+      li.appendChild(span);
+      li.appendChild(del);
+      listEl.appendChild(li);
+    });
+
+    emptyEl.style.display = tasks.length ? 'none' : 'block';
+
+    const done = tasks.filter(function (t) { return t.done; }).length;
+    progressEl.textContent = done + ' / ' + tasks.length + ' 已完成';
+  }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    tasks.push({
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      text: text,
+      done: false
+    });
+    input.value = '';
+    input.focus();
+    save();
+    renderTasks();
+  });
+
+  clearDone.addEventListener('click', function () {
+    tasks = tasks.filter(function (t) { return !t.done; });
+    save();
+    renderTasks();
+  });
+
+  renderTasks();
+
+  /* 页面隐藏时用真实时间校正一次,避免后台节流导致显示滞后 */
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && running) tick();
+  });
+})();
+</script>
+</body>
+</html>
